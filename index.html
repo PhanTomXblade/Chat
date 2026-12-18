@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e1424">
+  <meta name="description" content="Passerby: talk to a random stranger by text, voice or video. No sign-up.">
+  <title>Passerby: talk to a stranger</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1424'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffb454'/%3E%3C/svg%3E">
+
+  <!-- Critical dark-mode CSS: keeps the page readable even if /style.css fails to load. -->
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #0e1424; color: #e8ebf5; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .hidden { display: none !important; }
+    .lobby { padding: 24px 20px; max-width: 620px; margin: 0 auto; }
+    .banner { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; padding: 10px 14px; background: #3a1620; color: #ffd9dd; border-bottom: 1px solid #ff6b6b; }
+    .noscript-msg { padding: 24px 20px; max-width: 620px; margin: 0 auto; }
+    button, input, select, textarea { font: inherit; }
+    input[type="text"] { background: #151c32; color: #e8ebf5; border: 1px solid #2b3658; padding: 10px 12px; border-radius: 8px; width: 100%; box-sizing: border-box; }
+    button { background: #ffb454; color: #2b1a02; border: 0; padding: 12px 18px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+  </style>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <!-- Error / connection banner (also driven by the inline handlers below) -->
+  <div id="banner" class="banner hidden" role="alert">
+    <span id="banner-text"></span>
+    <button type="button" id="banner-reload" class="banner-btn">Reload</button>
+    <button type="button" id="banner-dismiss" class="banner-btn" aria-label="Dismiss message">Dismiss</button>
+  </div>
+
+  <script>
+    (function () {
+      var banner = document.getElementById('banner');
+      var text = document.getElementById('banner-text');
+      var current = null;
+
+      window.__showBanner = function (message, kind) {
+        current = kind || 'error';
+        text.textContent = String(message);
+        banner.classList.remove('hidden');
+      };
+      window.__hideBanner = function (kind) {
+        if (kind && current && kind !== current) return;
+        banner.classList.add('hidden');
+        current = null;
+      };
+
+      document.getElementById('banner-dismiss').addEventListener('click', function () { window.__hideBanner(); });
+      document.getElementById('banner-reload').addEventListener('click', function () { window.location.reload(); });
+
+      window.onerror = function (message) {
+        if (/ResizeObserver|Script error/i.test(String(message))) return false;
+        window.__showBanner('Something went wrong (' + message + '). If the page stops responding, reload it.', 'error');
+        return false;
+      };
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event && event.reason;
+        var message = reason && reason.message ? reason.message : String(reason);
+        window.__showBanner('Something went wrong (' + message + '). If the page stops responding, reload it.', 'error');
+      });
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.__appReady) {
+            window.__showBanner('The app did not finish loading. Check your connection, then reload.', 'fatal');
+          }
+        }, 3000);
+      });
+    })();
+  </script>
+
+  <noscript>
+    <div class="noscript-msg">
+      <h1>JavaScript is required</h1>
+      <p>Passerby needs JavaScript to connect you with other people. Turn it on in your browser settings and reload this page.</p>
+    </div>
+  </noscript>
+
+  <!-- ===================== LOBBY ===================== -->
+  <main id="lobby" class="lobby">
+    <div class="lobby-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Passerby</span></div>
+
+      <h1 class="lobby-title">Talk to someone you have never met.</h1>
+      <p class="lobby-count"><span class="live-dot" aria-hidden="true"></span><span class="js-online-count">0</span> people online now</p>
+
+      <form id="lobby-form" class="lobby-form" autocomplete="off">
+        <fieldset class="mode-group" id="mode-group">
+          <legend>How do you want to talk?</legend>
+          <div class="mode-grid">
+            <label class="mode-card">
+              <input type="radio" name="mode" value="text" checked>
+              <span class="mode-body">
+                <span class="mode-title">Text</span>
+                <span class="mode-desc">Type only. No camera or mic.</span>
+              </span>
+            </label>
+            <label class="mode-card">
+              <input type="radio" name="mode" value="voice">
+              <span class="mode-body">
+                <span class="mode-title">Voice</span>
+                <span class="mode-desc">Talk out loud. Mic needed.</span>
+              </span>
+            </label>
+            <label class="mode-card">
+              <input type="radio" name="mode" value="video">
+              <span class="mode-body">
+                <span class="mode-title">Video</span>
+                <span class="mode-desc">Face to face. Camera and mic.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="interest-input" class="field-label">Interests <span class="optional">(optional)</span></label>
+          <input type="text" id="interest-input" name="interests" maxlength="120" placeholder="music, chess, night shifts" inputmode="text" autocapitalize="off" spellcheck="false">
+          <p class="hint">Separate with commas. We try to match you with someone who shares one, then fall back to anyone.</p>
+        </div>
+
+        <label class="check" for="guidelines-check">
+          <input type="checkbox" id="guidelines-check">
+          <span>I am 18 or older and I agree to the Community Guidelines.</span>
+        </label>
+
+        <details id="guidelines-details" class="guidelines">
+          <summary>Read the Community Guidelines</summary>
+          <ul>
+            <li>You must be 18 or older to use Passerby.</li>
+            <li>No nudity, sexual content, or sexual requests.</li>
+            <li>No harassment, threats, hate, or bullying.</li>
+            <li>No spam, ads, scams, or illegal content.</li>
+            <li>Do not share personal details such as your name, address, or accounts.</li>
+            <li>Chats are not saved, but the other person can still screenshot or record.</li>
+            <li>Voice and video connect directly between browsers, which can reveal your IP address to the other person.</li>
+            <li>Use Report if someone breaks these rules. Reports are logged for review.</li>
+          </ul>
+        </details>
+
+        <p id="lobby-error" class="form-error hidden" role="alert"></p>
+
+        <button type="submit" id="start-btn" class="btn btn-primary btn-large" disabled>Start chatting</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ===================== CHAT ROOM ===================== -->
+  <section id="chat" class="chat hidden" data-mode="text" data-phase="searching" aria-label="Chat room">
+    <header class="chat-top">
+      <div class="status">
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <span id="status-text" role="status" aria-live="polite">Looking for a stranger...</span>
+      </div>
+      <div class="chat-online"><span class="js-online-count">0</span> online</div>
+    </header>
+
+    <div class="chat-body">
+      <div id="media-panel" class="media-panel">
+        <div id="remote-wrap" class="remote-wrap">
+          <video id="remote-video" autoplay playsinline></video>
+
+          <div id="voice-avatar" class="voice-avatar" aria-hidden="true">
+            <div class="avatar-stage">
+              <span class="avatar-ring"></span>
+              <span class="avatar-ring avatar-ring-2"></span>
+              <span class="avatar-core">?</span>
+            </div>
+          </div>
+
+          <p id="remote-caption" class="remote-caption">Looking for a stranger...</p>
+
+          <button type="button" id="blur-overlay" class="blur-overlay hidden">
+            <span class="blur-title">Video is blurred</span>
+            <span class="blur-sub">Click to show the stranger's video</span>
+          </button>
+
+          <div id="media-error" class="media-error hidden" role="alert">
+            <p id="media-error-text" class="media-error-text"></p>
+            <div class="media-error-actions">
+              <button type="button" id="retry-media-btn" class="btn btn-primary">Try again</button>
+              <button type="button" id="switch-text-btn" class="btn btn-secondary">Switch to text chat</button>
+            </div>
+          </div>
+
+          <video id="local-video" class="local-video" autoplay playsinline muted></video>
+        </div>
+
+        <div class="media-controls">
+          <button type="button" id="mute-btn" class="btn btn-ghost" aria-pressed="false" disabled>Mute mic</button>
+          <button type="button" id="camera-btn" class="btn btn-ghost" aria-pressed="false" disabled>Turn camera off</button>
+        </div>
+      </div>
+
+      <div id="text-panel" class="text-panel">
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+        <div id="typing-indicator" class="typing hidden">Stranger is typing...</div>
+        <form id="message-form" class="composer" autocomplete="off">
+          <input type="text" id="message-input" class="composer-input" maxlength="1000" placeholder="Type a message" aria-label="Message" disabled>
+          <span id="char-count" class="char-count hidden" aria-hidden="true">0/1000</span>
+          <button type="submit" id="send-btn" class="btn btn-primary" disabled>Send</button>
+        </form>
+      </div>
+    </div>
+
+    <footer class="action-bar">
+      <button type="button" id="stop-btn" class="btn btn-secondary" title="Leave and return to the start screen">Stop</button>
+      <button type="button" id="next-btn" class="btn btn-primary btn-next" title="Skip to a new stranger">Next</button>
+      <button type="button" id="report-btn" class="btn btn-danger" disabled>Report</button>
+    </footer>
+  </section>
+
+  <!-- ===================== REPORT DIALOG ===================== -->
+  <div id="report-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <form id="report-form" class="modal-card">
+      <h2 id="report-title" class="modal-title">Report this stranger</h2>
+      <p class="modal-sub">You will be disconnected and never matched with them again. A report is logged for review.</p>
+
+      <label for="report-reason" class="field-label">What happened?</label>
+      <select id="report-reason" name="reason">
+        <option value="sexual">Nudity or sexual content</option>
+        <option value="harassment">Harassment, threats, or hate</option>
+        <option value="spam">Spam, ads, or scams</option>
+        <option value="underage">They seem to be under 18</option>
+        <option value="other">Something else</option>
+      </select>
+
+      <label for="report-details" class="field-label">Details <span class="optional">(optional)</span></label>
+      <textarea id="report-details" name="details" rows="3" maxlength="300" placeholder="Anything that helps a reviewer"></textarea>
+
+      <div class="modal-actions">
+        <button type="button" id="report-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="submit" id="report-submit" class="btn btn-danger-solid">Send report</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/socket.io/socket.io.js" onerror="window.__showBanner &amp;&amp; window.__showBanner('Could not load the real-time library from the server. Reload to try again.', 'fatal')"></script>
+  <script src="/app.js" onerror="window.__showBanner &amp;&amp; window.__showBanner('Could not load the app script. Reload to try again.', 'fatal')"></script>
+</body>
+</html>

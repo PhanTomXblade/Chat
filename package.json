@@ -1,0 +1,17 @@
+{
+  "name": "passerby-stranger-chat",
+  "version": "1.0.0",
+  "description": "Anonymous stranger chat (text, voice, video) on Express, Socket.IO and WebRTC. No build step.",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
